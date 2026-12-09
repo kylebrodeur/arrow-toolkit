@@ -1,5 +1,9 @@
 # Arrow Toolkit
 
+[![Check](https://github.com/kylebrodeur/arrow-toolkit/actions/workflows/check.yml/badge.svg)](https://github.com/kylebrodeur/arrow-toolkit/actions/workflows/check.yml)
+[![npm](https://img.shields.io/npm/v/@arrow-js/core.svg)](https://www.npmjs.com/package/@arrow-js/core)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 The Arrow.js (`@arrow-js/core` 1.0.6) guard, behaviour pins and conventions
 skills, as one installable toolkit.
 
@@ -8,6 +12,16 @@ the component renders. That makes them exactly the kind of thing a
 convention cannot enforce by itself, so this toolkit ships a static scanner
 for the ones the scanner can see, a test suite that pins the real runtime
 behaviour, and the skills that explain what to do about the rest.
+
+## Quickstart
+
+```sh
+# Add the gate to a repo.
+node scripts/install.mjs /path/to/repo
+
+# Run it.
+cd /path/to/repo && node tools/arrow-guard/cli.mjs src stories
+```
 
 ## What is in it
 
