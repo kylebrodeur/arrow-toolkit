@@ -1,0 +1,48 @@
+{
+  "name": "arrow-toolkit",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "description": "The Arrow.js (@arrow-js/core 1.0.6) guard, behaviour pins and conventions skills, as one installable toolkit.",
+  "license": "MIT",
+  "keywords": [
+    "arrow-js",
+    "arrowjs",
+    "guard",
+    "lint",
+    "conventions"
+  ],
+  "bin": {
+    "arrow-guard": "./guard/cli.mjs"
+  },
+  "exports": {
+    "./guard": "./guard/arrow-guard.ts",
+    "./skills": "./skills/"
+  },
+  "files": [
+    "guard/",
+    "skills/",
+    "docs/",
+    "scripts/",
+    "README.md"
+  ],
+  "scripts": {
+    "check": "pnpm check:guard && pnpm check:tests",
+    "check:guard": "node guard/cli.mjs guard test scripts",
+    "check:tests": "vitest run && node --test test/template-footguns.test.mjs",
+    "test": "vitest run",
+    "test:footguns": "node --test test/template-footguns.test.mjs"
+  },
+  "dependencies": {
+    "@arrow-js/core": "1.0.6"
+  },
+  "devDependencies": {
+    "happy-dom": "^20.0.0",
+    "typescript": "5.9.3",
+    "vitest": "4.1.7"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.15.0"
+}
