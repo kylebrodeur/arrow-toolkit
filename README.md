@@ -103,6 +103,22 @@ pnpm check
 suites, and the Node test runner suite. The guard scanning itself is
 deliberate: the code that ships the guard is known to be clean against it.
 
+## The version pin
+
+`@arrow-js/core` is pinned **1.0.6 exact**, which is the latest published
+version.
+
+The behaviour suite pins what 1.0.6 does, and the guard's rules rest on
+those behaviours. If the version moves, the behaviour suite has to be
+re-run and the skills and the reference updated in the same change, or the
+toolkit describes a version that is no longer installed anywhere.
+
+To check what the current version is:
+
+```sh
+npm view @arrow-js/core version
+```
+
 ## Where the pieces came from
 
 The guard and the behaviour pins were written for

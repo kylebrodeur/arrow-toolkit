@@ -1,0 +1,38 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          # Pinned to the same version as packageManager in package.json.
+          # Without it the runner installs a different pnpm, and that pnpm
+          # refuses the lockfile this repo ships.
+          version: 12.15.0
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Arrow guard, behaviour pins and template guards
+        # The guard scans this repo's own source. A finding here is a
+        # finding in the toolkit.
+        run: pnpm check
