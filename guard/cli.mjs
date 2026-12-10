@@ -17,10 +17,17 @@
  *
  * A finding can be waived with `// arrow-ok: reason` on the flagged line
  * or the line above it.
+ *
+ * WHY IT IMPORTS THE BUILT GUARD, NOT THE SOURCE.
+ *
+ * The source is TypeScript, and Node refuses to strip types from a file
+ * under `node_modules`. So the installed binary would fail on the first
+ * line. The built file is JavaScript, so it runs wherever it is put.
+ * `scripts/build-guard.mjs` builds it.
  */
 import fs from "node:fs";
 import path from "node:path";
-import { scanArrowSource } from "./arrow-guard.ts";
+import { scanArrowSource } from "./arrow-guard.mjs";
 
 const SKIP_DIRS = new Set([
   "node_modules",
