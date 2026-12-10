@@ -55,7 +55,27 @@ export function resolveTypeScript(fromFile) {
         `the repo's build uses. Install it as a dev dependency:\n` +
         `  pnpm add -D typescript\n`);
 }
-const ts = resolveTypeScript(process.argv[1] ?? import.meta.url);
+/**
+ * The TypeScript the scanner uses.
+ *
+ * It is resolved LAZILY, per file, because the file being scanned is
+ * what tells us where the repo's dependencies are. The CLI lives in
+ * node_modules when it is installed, so resolving from the CLI's own
+ * path finds the toolkit's TypeScript, not the consumer's.
+ *
+ * The resolution is cached per directory, because a repo has one
+ * node_modules and many files in it.
+ */
+const resolvedByDirectory = new Map();
+function typeScriptFor(fileName) {
+    const directory = dirname(resolve(fileName));
+    const cached = resolvedByDirectory.get(directory);
+    if (cached)
+        return cached;
+    const module = resolveTypeScript(fileName);
+    resolvedByDirectory.set(directory, module);
+    return module;
+}
 const ROW_STATE_TAGS = /<(input|textarea|select|details|dialog|audio|video)\b/i;
 const LIST_METHODS = new Set(["map", "flatMap"]);
 /**
@@ -68,15 +88,15 @@ const LIST_METHODS = new Set(["map", "flatMap"]);
  */
 const HTML_COMMENT_OPEN = `<${"!--"}`;
 const DOM_TYPES = /\b(HTML\w*Element|SVGElement|Element|Node|Document|Window|Event)\b/;
-function isHtmlTag(node) {
+function isHtmlTag(ts, node) {
     return (ts.isTaggedTemplateExpression(node) &&
         ts.isIdentifier(node.tag) &&
         (node.tag.text === "html" || node.tag.text === "svg"));
 }
-function isFunctionNode(node) {
+function isFunctionNode(ts, node) {
     return ts.isArrowFunction(node) || ts.isFunctionExpression(node);
 }
-function unwrap(node) {
+function unwrap(ts, node) {
     let current = node;
     while (ts.isParenthesizedExpression(current) || ts.isAsExpression(current)) {
         current = current.expression;
@@ -84,7 +104,7 @@ function unwrap(node) {
     return current;
 }
 /** Walks a tagged template's quasis and says, for each span, where it sits (text, attribute, event). */
-function readSpans(tpl) {
+function readSpans(ts, tpl) {
     const spans = [];
     const template = tpl.template;
     if (ts.isNoSubstitutionTemplateLiteral(template))
@@ -152,31 +172,34 @@ function readSpans(tpl) {
     }
     return spans;
 }
-function rowReturns(callback) {
+function rowReturns(ts, callback) {
     const out = [];
-    if (!isFunctionNode(callback))
+    if (!isFunctionNode(ts, callback))
         return out;
     if (!ts.isBlock(callback.body)) {
-        out.push(unwrap(callback.body));
+        out.push(unwrap(ts, callback.body));
         return out;
     }
     const visit = (node) => {
-        if (node !== callback && isFunctionNode(node))
+        if (node !== callback && isFunctionNode(ts, node))
             return;
         if (ts.isReturnStatement(node) && node.expression)
-            out.push(unwrap(node.expression));
+            out.push(unwrap(ts, node.expression));
         ts.forEachChild(node, visit);
     };
     ts.forEachChild(callback.body, visit);
     return out;
 }
-function templateText(tpl) {
+function templateText(ts, tpl) {
     const t = tpl.template;
     if (ts.isNoSubstitutionTemplateLiteral(t))
         return t.text;
     return [t.head.text, ...t.templateSpans.map((s) => s.literal.text)].join("\u0000");
 }
 export function scanArrowSource(fileName, source, options = {}) {
+    // The TypeScript that parses THIS file, resolved from the repo the
+    // file lives in.
+    const ts = typeScriptFor(fileName);
     const kind = /\.(js|mjs)$/.test(fileName) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
     const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.ES2022, true, kind);
     const lines = source.split("\n");
@@ -200,10 +223,10 @@ export function scanArrowSource(fileName, source, options = {}) {
                 visit(node.expression.expression, inRow);
                 return;
             }
-            if (inRow && isHtmlTag(node)) {
-                for (const span of readSpans(node)) {
-                    const e = unwrap(span.expression);
-                    if (span.kind !== "event" && isFunctionNode(e)) {
+            if (inRow && isHtmlTag(ts, node)) {
+                for (const span of readSpans(ts, node)) {
+                    const e = unwrap(ts, span.expression);
+                    if (span.kind !== "event" && isFunctionNode(ts, e)) {
                         add("nested-binding-in-list", e, "function binding inside a list row of a function binding; compute a plain value in the outer binding");
                     }
                 }
@@ -213,12 +236,12 @@ export function scanArrowSource(fileName, source, options = {}) {
         visit(expr, options.anyNesting === true);
     };
     const visit = (node) => {
-        if (isHtmlTag(node)) {
-            const text = templateText(node);
+        if (isHtmlTag(ts, node)) {
+            const text = templateText(ts, node);
             if (text.includes(HTML_COMMENT_OPEN))
                 add("html-comment", node, "literal HTML comment inside an html template");
-            for (const span of readSpans(node)) {
-                const e = unwrap(span.expression);
+            for (const span of readSpans(ts, node)) {
+                const e = unwrap(ts, span.expression);
                 if (/(?:^|\s):[\w-]+\s*=\s*["']?$/.test(span.before)) {
                     add("colon-binding", e, '`:name` is not an Arrow 1.0.6 binding and writes an attribute literally called `:name`; use a whole-value binding such as disabled="${() => (off ? "" : false)}" or a `.name` property binding');
                 }
@@ -230,12 +253,12 @@ export function scanArrowSource(fileName, source, options = {}) {
                         add("raw-html", e, "innerHTML binding with a non-literal value", node);
                     }
                 }
-                if (span.kind !== "event" && isFunctionNode(e)) {
+                if (span.kind !== "event" && isFunctionNode(ts, e)) {
                     checkNested(e);
                 }
                 if (span.kind !== "event" && ts.isConditionalExpression(e)) {
-                    const branches = [unwrap(e.whenTrue), unwrap(e.whenFalse)];
-                    const fnCount = branches.filter(isFunctionNode).length;
+                    const branches = [unwrap(ts, e.whenTrue), unwrap(ts, e.whenFalse)];
+                    const fnCount = branches.filter((branch) => isFunctionNode(ts, branch)).length;
                     if (fnCount === 1) {
                         add("mixed-slot-kind", e, "slot is a function in one branch and a plain value in the other");
                     }
@@ -246,7 +269,7 @@ export function scanArrowSource(fileName, source, options = {}) {
             ts.isPropertyAccessExpression(node.expression) &&
             LIST_METHODS.has(node.expression.name.text) &&
             node.arguments[0]) {
-            for (const ret of rowReturns(node.arguments[0]))
+            for (const ret of rowReturns(ts, node.arguments[0]))
                 checkRow(ret);
         }
         if (ts.isBinaryExpression(node) &&
@@ -287,9 +310,9 @@ export function scanArrowSource(fileName, source, options = {}) {
         const keyed = ts.isCallExpression(ret) &&
             ts.isPropertyAccessExpression(ret.expression) &&
             ret.expression.name.text === "key";
-        if (keyed || !isHtmlTag(ret))
+        if (keyed || !isHtmlTag(ts, ret))
             return;
-        const text = templateText(ret);
+        const text = templateText(ts, ret);
         const handlers = /\s@[a-zA-Z]+=/.test(text);
         if (handlers || ROW_STATE_TAGS.test(text)) {
             add("unkeyed-stateful-row", ret, handlers
