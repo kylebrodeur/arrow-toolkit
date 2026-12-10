@@ -16,14 +16,18 @@
     "arrow-guard": "./guard/cli.mjs"
   },
   "exports": {
-    "./guard": "./guard/arrow-guard.ts",
+    "./guard": {
+      "types": "./guard/arrow-guard.d.ts",
+      "default": "./guard/arrow-guard.mjs"
+    },
     "./skills": "./skills/"
   },
   "files": [
-    "guard/",
+    "guard/arrow-guard.mjs",
+    "guard/arrow-guard.d.ts",
+    "guard/cli.mjs",
     "skills/",
     "docs/",
-    "scripts/",
     "README.md"
   ],
   "scripts": {
