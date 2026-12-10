@@ -1,75 +1,47 @@
-# AGENTS.md - Arrow Toolkit
+# AGENTS.md - arrow-toolkit
 
-This repo is the Arrow.js (`@arrow-js/core` 1.0.6) guard, the behaviour
-pins, and the conventions skills. It is a TOOLKIT, not a product: nothing
-here belongs in a host repo except by being vendored or installed.
+This repo is the Arrow.js control plane: the one command that knows the
+whole family.
 
 ## What belongs here
 
 | Path | Rule |
 |---|---|
-| `guard/` | The scanner and its runner. It must stay free of any dependency beyond TypeScript, and it must resolve TypeScript from the repo being scanned. |
-| `test/` | A case per guard rule, plus the runtime behaviour pins. A rule with no test is a rule that silently stopped working. |
-| `skills/` | The conventions. Each skill is a directory with a `SKILL.md` and frontmatter. |
-| `scripts/` | The installer. |
-| `docs/` | Reference material that is too long for a skill. |
+| `bin/arrow.mjs` | The command. The family commands, the vendor flow, the drift check. |
+| `src/registry.mjs` | The family list. The ONE place that names the repos. |
+| `src/manifest.mjs` | The manifest reader and the TOML reader. |
+| `test/` | The tests. |
 
 ## What does NOT belong here
 
-- **Product behaviour.** No host repo's copy, no product's components, no
-  product's tokens.
-- **A project's own Arrow overlay.** A repo that needs a project-specific
-  Arrow rule writes that rule in its own skill directory, not here. This
-  repo carries the UNIVERSAL rules; the project carries the specifics.
-- **A second copy of the guard.** If a repo already vendors the guard, that
-  copy is a vendored copy and points back here.
+- **The guard's code.** The scanner lives in its own repo, and this one
+  depends on it at a tag.
+- **The conventions.** The skills repo teaches them.
+- **The copy-ready pieces.** The components repo ships them.
+- **A per-repo wrapper.** The control plane mounts what a repo declares.
+  A command the control plane special-cases for one repo is a command the
+  repo should declare.
 
-## The rules for changing the guard
+## The rules for changing this repo
 
-1. **A new rule needs a test.** The guard test file has one case per rule.
-   A rule with no case is a rule that will be broken by the next refactor
-   and nobody will notice.
-2. **A rule change needs the behaviour suite re-run.** The behaviour suite
-   pins what Arrow 1.0.6 actually does. If a rule change contradicts the
-   behaviour, one of them is wrong.
-3. **The guard scans itself.** `pnpm check` runs it over this repo's own
-   source. A finding here is a finding in the toolkit.
-4. **Do not widen the guard's scope.** It is a static SYNTAX scanner. It
-   does not do type analysis, it does not know what is reactive, and it
-   does not try.
-
-## The rules for changing the skills
-
-1. **A rule that is not verified does not go in.** The Arrow skills carry
-   the label `Verified` or `Hypothesis`. A behaviour that was observed but
-   not confirmed against the pinned source is a HYPOTHESIS, and it says so.
-2. **No repo names.** The skills ship to repos that have never heard of the
-   repos the rules were learned in. A path like
-   `templates/admin/src/views/shared.ts` is noise in a general toolkit.
-3. **Every footgun gets the wrong example AND the right one.** A rule
-   without a working example is a rule nobody can apply.
-
-## The rules for changing the installer
-
-1. **It must not change the host repo's pipeline.** It adds a script and a
-   directory. It does not edit `check`, does not touch CI, does not add a
-   pre-commit hook. That is the host repo's decision.
-2. **It must be reversible.** It writes to `tools/arrow-guard/` and
-   `.omp/skills/`, and it records what it did in `UPSTREAM.md`.
-3. **`--dry-run` must change nothing.** A dry run that writes is a bug.
-
-## The version pin
-
-`@arrow-js/core` is pinned **1.0.6 exact**. The behaviour suite pins what
-that version does. If the version moves, re-run the behaviour suite and
-update the skills and the reference in the same change, or the toolkit
-describes a version that is no longer installed anywhere.
+1. **The registry is the one place that names the family.** The family
+   order is stated once, and the commands appear in it.
+2. **A malformed manifest is refused, never skipped.** A manifest that
+   does not parse fails with a message naming the file and the problem.
+3. **The vendor boundary is the point.** A vendored copy is never edited,
+   the upgrade unit is the tag, and drift is refused on every consume.
+4. **Nothing links to this machine.** A project carries its own copies.
+5. **The TOML reader is small on purpose.** The manifests are flat. A
+   reader that silently accepts malformed input is worse than one that
+   refuses it.
 
 ## The checks
 
 ```sh
-pnpm check
+pnpm test
 ```
 
-That is: the guard over this repo's source, the vitest suites, and the
-Node test runner suite. All three must be green before a commit lands.
+## The prose rules
+
+No em dashes and no en dashes. No personal identifiers, no product names,
+no paths from a specific project.

@@ -1,51 +1,33 @@
 {
   "name": "arrow-toolkit",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": false,
   "type": "module",
-  "description": "The Arrow.js (@arrow-js/core 1.0.6) guard, behaviour pins and conventions skills, as one installable toolkit.",
+  "description": "The Arrow.js control plane: one command that mounts the Arrow family, vendors it into a project, and installs the guard and the skills.",
   "license": "MIT",
   "keywords": [
     "arrow-js",
     "arrowjs",
+    "control-plane",
     "guard",
-    "lint",
-    "conventions"
+    "vendor"
   ],
   "bin": {
-    "arrow-guard": "./guard/cli.mjs"
+    "arrow": "./bin/arrow.mjs",
+    "arrow-guard": "./bin/arrow-guard.mjs"
   },
   "exports": {
-    "./guard": {
-      "types": "./guard/arrow-guard.d.ts",
-      "default": "./guard/arrow-guard.mjs"
-    },
-    "./skills": "./skills/"
+    "./manifest": "./src/manifest.mjs",
+    "./registry": "./src/registry.mjs"
   },
   "files": [
-    "guard/arrow-guard.mjs",
-    "guard/arrow-guard.d.ts",
-    "guard/cli.mjs",
-    "skills/",
-    "docs/",
+    "bin/",
+    "src/",
     "README.md"
   ],
   "scripts": {
-    "build": "node scripts/build-guard.mjs",
-    "check": "pnpm build && pnpm check:guard && pnpm check:tests",
-    "check:guard": "node guard/cli.mjs guard test scripts",
-    "check:tests": "vitest run && node --test test/template-footguns.test.mjs",
-    "test": "vitest run",
-    "test:footguns": "node --test test/template-footguns.test.mjs"
-  },
-  "dependencies": {
-    "@arrow-js/core": "1.0.6"
-  },
-  "devDependencies": {
-    "@types/node": "22.15.30",
-    "happy-dom": "^20.0.0",
-    "typescript": "5.9.3",
-    "vitest": "4.1.7"
+    "check": "node scripts/check.mjs",
+    "test": "node --test test/**/*.test.mjs"
   },
   "engines": {
     "node": ">=24"
