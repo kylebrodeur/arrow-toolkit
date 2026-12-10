@@ -291,6 +291,19 @@ function cmdVendorCheck() {
   console.log(`arrow vendor check -- clean (${present.size} repo(s))`);
 }
 
+/**
+ * The program that runs a command of a given kind.
+ *
+ * The manifest declares the kind, and the kind decides the runner, so a
+ * command does not have to spell out "node" in its own argv.
+ */
+function runnerFor(kind) {
+  if (kind === "node") return "node";
+  if (kind === "python") return "python3";
+  if (kind === "shell") return "sh";
+  return null;
+}
+
 function cmdRun(repo, rest) {
   const root = projectRoot();
   const vendorRoot = join(root, VENDOR_DIR);
@@ -329,9 +342,27 @@ function cmdRun(repo, rest) {
     fail(`${repo} has no command named "${name}"`);
   }
 
-  const [program, ...argsForProgram] = command.argv;
+  const runner = runnerFor(command.kind);
+  if (!runner) {
+    fail(`command "${command.name}" has kind "${command.kind}", which the control plane cannot run`);
+  }
+
   const extra = argv.slice(1);
-  const result = execFileSync(program, [...argsForProgram, ...extra], { cwd: path, stdio: "inherit" });
+
+  // A shell command is one string, run by the shell. A node or python
+  // command is a script and its arguments, run by that interpreter.
+  if (command.kind === "shell") {
+    const [script, ...scriptArgs] = command.argv;
+    const line = extra.length > 0 ? `${script} ${extra.join(" ")}` : script;
+    const result = execFileSync(runner, ["-c", line, ...scriptArgs], { cwd: path, stdio: "inherit" });
+    process.exit(result ?? 0);
+  }
+
+  const [script, ...argsForProgram] = command.argv;
+  const result = execFileSync(runner, [script, ...argsForProgram, ...extra], {
+    cwd: path,
+    stdio: "inherit",
+  });
   process.exit(result ?? 0);
 }
 
