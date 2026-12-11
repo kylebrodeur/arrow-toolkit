@@ -1,0 +1,87 @@
+# Publish the control plane to npm.
+#
+# The publish is separate from the release on purpose. The GitHub release
+# and the npm publish are two different artifacts, and the first publish
+# of a package name is a one-time setup that cannot happen through
+# Trusted Publishing: the token exchange 404s for a package that does
+# not exist on npm yet.
+#
+# So the FIRST publish is by hand, from a checkout, with a token:
+#
+#   npm publish --access public
+#
+# After that, this workflow publishes every release through Trusted
+# Publishing, with provenance and no stored token.
+#
+# The job FAILS CLOSED on a missing package rather than publishing
+# something unverified. A publish that cannot be traced to a release is
+# a publish nobody can install.
+
+name: Publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to publish
+        required: true
+
+permissions:
+  contents: read
+  # The npm OIDC exchange needs an ID token. This is the whole reason
+  # the publish needs this permission and no more.
+  id-token: write
+
+concurrency:
+  group: publish
+  # Never cancel. A cancelled run can leave a release published on
+  # GitHub and not published on npm.
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Read the tag
+        id: tag
+        run: |
+          TAG="${{ github.event.inputs.tag || github.event.release.tag_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "publishing $TAG"
+
+      - name: Refuse to publish a tag the package does not carry
+        run: |
+          TAG="${{ steps.tag.outputs.tag }}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          EXPECTED="v$PKG_VERSION"
+          if [ "$TAG" != "$EXPECTED" ]; then
+            echo "::error::the tag ($TAG) and the package version ($PKG_VERSION) disagree. A release whose tag and package version disagree is a tag nobody can install."
+            exit 1
+          fi
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          # The registry URL WITHOUT a token. Trusted Publishing does not
+          # use NODE_AUTH_TOKEN, and writing a placeholder token into
+          # the generated .npmrc breaks the exchange.
+          registry-url: https://registry.npmjs.org
+
+      - name: The package builds and its tests pass
+        run: |
+          set -eu
+          npm test
+          npm pack --dry-run
+
+      - name: Publish
+        run: |
+          set -eu
+          npm publish --access public --provenance

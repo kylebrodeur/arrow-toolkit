@@ -22,6 +22,7 @@
     "./config": "./src/config.mjs"
   },
   "files": [
+    "LICENSE",
     "bin/",
     "src/",
     "README.md"
