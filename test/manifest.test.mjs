@@ -32,8 +32,49 @@ describe("the TOML reader", () => {
     assert.equal(data.name, "x");
   });
 
+  it("reads a list written one item per line", () => {
+    const data = parseToml('ci = [\n    "pnpm test",\n    "pnpm lint",\n]\n');
+    assert.deepEqual(data.ci, ["pnpm test", "pnpm lint"]);
+  });
+
+  it("reads an inline table", () => {
+    const data = parseToml('hook = { tag = "scan.pre", module = "overlays/hooks.py" }\n');
+    assert.deepEqual(data.hook, { tag: "scan.pre", module: "overlays/hooks.py" });
+  });
+
+  it("reads a list of inline tables", () => {
+    const data = parseToml('hooks = [\n    { tag = "a" },\n    { tag = "b" },\n]\n');
+    assert.equal(data.hooks.length, 2);
+    assert.equal(data.hooks[1].tag, "b");
+  });
+
+  it("does not split a list on a comma inside a string", () => {
+    const data = parseToml('names = ["a, b", "c"]\n');
+    assert.deepEqual(data.names, ["a, b", "c"]);
+  });
+
+  it("does not split a list on a comma inside a nested list", () => {
+    const data = parseToml("rows = [[1, 2], [3, 4]]\n");
+    assert.deepEqual(data.rows, [[1, 2], [3, 4]]);
+  });
+
+  it("reads a boolean", () => {
+    const data = parseToml("on = true\noff = false\n");
+    assert.equal(data.on, true);
+    assert.equal(data.off, false);
+  });
+
   it("refuses a line it cannot read", () => {
     assert.throws(() => parseToml("this is not toml\n"), /cannot read the line/);
+  });
+
+  it("refuses an unclosed list", () => {
+    assert.throws(() => parseToml('ci = [\n    "pnpm test",\n'), /unclosed list/);
+  });
+
+  it("reads a list whose closing bracket is on its own line", () => {
+    const data = parseToml('ci = [\n    "pnpm test",\n]\n');
+    assert.deepEqual(data.ci, ["pnpm test"]);
   });
 });
 

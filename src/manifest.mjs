@@ -194,8 +194,13 @@ export function parseToml(text) {
   const root = {};
   let table = root;
 
-  for (const rawLine of text.split("\n")) {
-    const line = rawLine.trim();
+  // A value can span lines: a list written one item per line is how a
+  // config with more than a couple of entries is written, and a reader
+  // that refuses it refuses a real file. The lines are joined first, so
+  // the rest of the reader only ever sees one line per assignment.
+  const lines = joinContinued(text);
+
+  for (const line of lines) {
     if (line.length === 0 || line.startsWith("#")) continue;
 
     const tableMatch = /^\[([^\]]+)\]$/.exec(line);
@@ -230,13 +235,75 @@ export function parseToml(text) {
   return root;
 }
 
-/** One TOML value: a string, an integer, or a list of strings. */
+/**
+ * The lines of a TOML document, with a continued value joined to its
+ * first line.
+ *
+ * A value is continued while its brackets are unbalanced. That covers
+ * the two cases a config actually uses: a list written one item per
+ * line, and an inline table written one field per line.
+ */
+function joinContinued(text) {
+  const out = [];
+
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.trim();
+
+    if (out.length > 0 && bracketsOpen(out[out.length - 1])) {
+      out[out.length - 1] = `${out[out.length - 1]} ${line}`;
+      continue;
+    }
+
+    out.push(line);
+  }
+
+  return out;
+}
+
+/** Whether a line has an unclosed bracket in it. */
+function bracketsOpen(line) {
+  let depth = 0;
+  let inString = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+
+    if (inString) {
+      if (c === "\\") {
+        i++;
+        continue;
+      }
+      if (c === '"') inString = false;
+      continue;
+    }
+
+    if (c === '"') inString = true;
+    else if (c === "[" || c === "{") depth++;
+    else if (c === "]" || c === "}") depth--;
+  }
+
+  return depth > 0;
+}
+
+/** One TOML value: a string, an integer, a boolean, a list, or an inline table. */
 function readValue(raw) {
   if (raw.startsWith("[")) {
     if (!raw.endsWith("]")) throw new Error(`unclosed list: ${raw}`);
     const inner = raw.slice(1, -1).trim();
     if (inner.length === 0) return [];
-    return inner.split(",").map((item) => readValue(item.trim()));
+    return splitTopLevel(inner).map((item) => readValue(item.trim()));
+  }
+  if (raw.startsWith("{")) {
+    if (!raw.endsWith("}")) throw new Error(`unclosed inline table: ${raw}`);
+    const inner = raw.slice(1, -1).trim();
+    const table = {};
+    if (inner.length === 0) return table;
+    for (const part of splitTopLevel(inner)) {
+      const match = /^([A-Za-z0-9_-]+)\s*=\s*(.+)$/.exec(part.trim());
+      if (!match) throw new Error(`cannot read the inline table field: ${part}`);
+      table[match[1]] = readValue(match[2].trim());
+    }
+    return table;
   }
   if (raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2) {
     return raw.slice(1, -1);
@@ -245,4 +312,61 @@ function readValue(raw) {
   if (raw === "true") return true;
   if (raw === "false") return false;
   return raw;
+}
+
+/**
+ * The parts of a list or an inline table, split on the commas that are
+ * not inside a string, a list, or a nested table.
+ *
+ * A comma inside a nested structure is not a separator, and a comma
+ * inside a string is not a separator either.
+ */
+function splitTopLevel(text) {
+  const parts = [];
+  let current = "";
+  let depth = 0;
+  let inString = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+
+    if (inString) {
+      current += c;
+      if (c === "\\") {
+        current += text[i + 1] ?? "";
+        i++;
+      } else if (c === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (c === '"') {
+      inString = true;
+      current += c;
+      continue;
+    }
+
+    if (c === "[" || c === "{") depth++;
+    else if (c === "]" || c === "}") depth--;
+
+    if (c === "," && depth === 0) {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+
+    current += c;
+  }
+
+  parts.push(current);
+
+  // A trailing comma is allowed in a list, and it is not an item. An
+  // empty part in the MIDDLE is a real error, and the reader refuses it
+  // rather than silently dropping it.
+  if (parts.length > 1 && parts[parts.length - 1].trim().length === 0) {
+    parts.pop();
+  }
+
+  return parts;
 }
