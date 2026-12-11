@@ -12,6 +12,8 @@
  *   arrow doctor                     which repos are present and what they declare
  *   arrow pull <repo> --tag <t>      vendor a tag-pinned copy into a project
  *   arrow vendor check               refuse a drifted vendor tree
+ *   arrow libs sync                  vendor the shared library into every family repo
+ *   arrow libs check                 refuse a drifted shared-library copy
  *   arrow setup                      write the project record
  *   arrow <repo> <command...>        run one of the family's own commands
  *
@@ -39,6 +41,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseManifest, ManifestError } from "../src/manifest.mjs";
 import { catalog, familyMember, FAMILY_NAMES } from "../src/registry.mjs";
+import { check as libsCheck, sync as libsSync } from "../src/libs.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -57,7 +60,7 @@ const OVERLAY_DIR = "overlays";
 const args = process.argv.slice(2);
 
 /** The flags that take a value. */
-const VALUE_FLAGS = new Set(["--project", "--tag"]);
+const VALUE_FLAGS = new Set(["--project", "--tag", "--repo"]);
 
 /**
  * The positional arguments, with the flags and their values taken out.
@@ -292,6 +295,55 @@ function cmdVendorCheck() {
 }
 
 /**
+ * `arrow libs sync|check`: the family's shared library.
+ *
+ * `sync` vendors the canonical modules into every family repo (or one,
+ * with `--repo`) and prints what it touched. `check` parity-checks every
+ * vendored copy's body against the canonical source and refuses a
+ * hand-edited, stale, or missing copy, naming the file and what differs.
+ */
+function cmdLibs(rest) {
+  const [sub, ...extra] = rest;
+  const repo = flagValue(args, "--repo");
+  if (extra.length > 0) fail(`usage: arrow libs ${sub ?? "sync|check"} [--repo <name>]`);
+  try {
+    if (sub === "sync") {
+      const results = libsSync({ repo });
+      for (const result of results) {
+        console.log(`${`${result.module}:${result.repo}`.padEnd(36)} ${result.state}  (${result.path})`);
+      }
+      const touched = [...new Set(results.map((result) => result.repo))];
+      console.log("");
+      console.log(`arrow libs sync -- ${touched.join(", ")}`);
+      return;
+    }
+    if (sub === "check") {
+      const results = libsCheck({ repo });
+      const bad = results.filter((result) => result.state !== "OK");
+      for (const result of results) {
+        console.log(`${`${result.module}:${result.repo}`.padEnd(36)} ${result.state}`);
+      }
+      if (bad.length > 0) {
+        console.error("");
+        console.error("arrow libs check -- the shared library has drifted:");
+        for (const result of bad) {
+          console.error(`  ${result.path}: ${result.detail}`);
+        }
+        console.error("");
+        console.error("Run `arrow libs sync` to restore parity. The canonical source is the only place to fix it.");
+        process.exit(1);
+      }
+      console.log("");
+      console.log(`arrow libs check -- clean (${results.length} cop${results.length === 1 ? "y" : "ies"})`);
+      return;
+    }
+    fail("usage: arrow libs sync|check [--repo <name>]");
+  } catch (error) {
+    fail(error.message);
+  }
+}
+
+/**
  * The program that runs a command of a given kind.
  *
  * The manifest declares the kind, and the kind decides the runner, so a
@@ -384,6 +436,8 @@ function main() {
       if (rest[0] === "check") return cmdVendorCheck();
       fail("usage: arrow vendor check");
       return;
+    case "libs":
+      return cmdLibs(rest);
     case undefined:
       cmdCatalog();
       return;

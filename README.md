@@ -15,6 +15,8 @@ arrow catalog                  what the family is
 arrow doctor                   which repos are present and what they declare
 arrow pull <repo> --tag <t>    vendor a tag-pinned copy into a project
 arrow vendor check             refuse a drifted vendor tree
+arrow libs sync                vendor the shared library into every repo
+arrow libs check               refuse a drifted shared-library copy
 arrow setup <repo> <tag>       write the project record
 arrow <repo> <command...>      run one of the family's own commands
 ```

@@ -10,6 +10,8 @@ whole family.
 | `bin/arrow.mjs` | The command. The family commands, the vendor flow, the drift check. |
 | `src/registry.mjs` | The family list. The ONE place that names the repos. |
 | `src/manifest.mjs` | The manifest reader and the TOML reader. |
+| `src/libs.mjs` | The shared-library seam. Vendors the modules and parity-checks the copies. |
+| `libs/` | The vendored shared-library copy. Managed by `arrow libs sync`; never edited. |
 | `test/` | The tests. |
 
 ## What does NOT belong here
@@ -30,8 +32,11 @@ whole family.
    does not parse fails with a message naming the file and the problem.
 3. **The vendor boundary is the point.** A vendored copy is never edited,
    the upgrade unit is the tag, and drift is refused on every consume.
-4. **Nothing links to this machine.** A project carries its own copies.
-5. **The TOML reader is small on purpose.** The manifests are flat. A
+4. **The shared-library copy is managed.** `libs/` is written verbatim by
+   `arrow libs sync` and its body must byte-match the canonical source;
+   `arrow libs check` refuses a hand-edited, stale, or missing copy.
+5. **Nothing links to this machine.** A project carries its own copies.
+6. **The TOML reader is small on purpose.** The manifests are flat. A
    reader that silently accepts malformed input is worse than one that
    refuses it.
 
