@@ -1,9 +1,9 @@
 {
   "name": "arrow-toolkit",
-  "version": "2.0.0",
+  "version": "1.0.0",
   "private": false,
   "type": "module",
-  "description": "The Arrow.js control plane: one command that mounts the Arrow family, vendors it into a project, and installs the guard and the skills.",
+  "description": "The Arrow.js control plane: one command that knows the Arrow family. It vendors the family into a project at pinned tags, refuses a drifted vendor tree, and runs a family's own commands.",
   "license": "MIT",
   "keywords": [
     "arrow-js",
@@ -13,12 +13,12 @@
     "vendor"
   ],
   "bin": {
-    "arrow": "./bin/arrow.mjs",
-    "arrow-guard": "./bin/arrow-guard.mjs"
+    "arrow": "./bin/arrow.mjs"
   },
   "exports": {
     "./manifest": "./src/manifest.mjs",
-    "./registry": "./src/registry.mjs"
+    "./registry": "./src/registry.mjs",
+    "./libs": "./src/libs.mjs"
   },
   "files": [
     "bin/",
@@ -26,8 +26,7 @@
     "README.md"
   ],
   "scripts": {
-    "check": "node scripts/check.mjs",
-    "test": "node --test test/**/*.test.mjs"
+    "test": "node --test test/*.test.mjs"
   },
   "engines": {
     "node": ">=24"

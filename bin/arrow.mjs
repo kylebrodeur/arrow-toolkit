@@ -134,7 +134,8 @@ function cmdCatalog() {
     console.log(`  ${repo.name.padEnd(20)} ${repo.summary}`);
   }
   console.log("");
-  console.log(`  ${"arrow-guard".padEnd(20)} the scanner's binary: arrow-guard <paths>`);
+  console.log("  a family's own commands run through the vendored copy:");
+  console.log("    arrow <repo> <command...>");
 }
 
 function cmdDoctor() {
