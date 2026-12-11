@@ -40,6 +40,7 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseManifest, ManifestError } from "../src/manifest.mjs";
+import { readConfig, ConfigError } from "../src/config.mjs";
 import { catalog, familyMember, FAMILY_NAMES } from "../src/registry.mjs";
 import { check as libsCheck, sync as libsSync } from "../src/libs.mjs";
 
@@ -50,6 +51,9 @@ const MANIFEST_NAME = "arrow-commands.toml";
 
 /** The project's record: which repos it uses, at which tags. */
 const PROJECT_RECORD = ".arrow/project.json";
+
+/** The project's config: what it uses and how. */
+const PROJECT_CONFIG = ".arrow/kit.toml";
 
 /** Where the vendored copies live in a project. */
 const VENDOR_DIR = "vendor";
@@ -419,6 +423,52 @@ function cmdRun(repo, rest) {
   process.exit(result ?? 0);
 }
 
+function cmdConfig() {
+  const root = projectRoot();
+  const path = join(root, PROJECT_CONFIG);
+
+  if (!existsSync(path)) {
+    console.log(`no config at ${PROJECT_CONFIG}`);
+    console.log("");
+    console.log("A project's config decides what it takes and how. Without one, it takes nothing.");
+    console.log("The overlay template is in the operator kit.");
+    return;
+  }
+
+  let config;
+  try {
+    config = readConfig(root, FAMILY_NAMES);
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      console.log("the config is malformed, and it is refused:");
+      console.log(`  ${error.message}`);
+      process.exit(1);
+    }
+    throw error;
+  }
+
+  console.log(`the config: ${PROJECT_CONFIG}`);
+  console.log(`  owner:    ${config.owner ?? "(not set)"}`);
+  console.log(`  repo:     ${config.repo ?? "(not set)"}`);
+  console.log(`  repos:    ${config.repos?.length ? config.repos.join(", ") : "(none)"}`);
+  console.log(`  scans:    ${config.scan_paths?.length ? config.scan_paths.join(", ") : "(none)"}`);
+  console.log(`  css:      ${config.css_prefix ?? "(the default)"}`);
+  console.log(`  stories:  ${config.story_variants?.length ? config.story_variants.join(", ") : "(none)"}`);
+  console.log(`  ci:       ${config.ci?.length ? config.ci.join(" | ") : "(none)"}`);
+  console.log(`  hooks:    ${config.hooks?.length ? config.hooks.map((hook) => hook.tag).join(", ") : "(none)"}`);
+
+  // The repos the config names but the project has not vendored are a
+  // finding, not a silent skip: it means the config and the tree
+  // disagree about what the project takes.
+  const present = checkouts(join(root, VENDOR_DIR));
+  const missing = (config.repos ?? []).filter((name) => !present.has(name));
+  if (missing.length > 0) {
+    console.log("");
+    console.log(`  named but NOT vendored: ${missing.join(", ")}`);
+    console.log("  pull them with: arrow pull <repo> --tag <tag>");
+  }
+}
+
 // -- the entry point ---------------------------------------------------------
 
 function main() {
@@ -429,6 +479,8 @@ function main() {
       return cmdCatalog();
     case "doctor":
       return cmdDoctor();
+    case "config":
+      return cmdConfig();
     case "setup":
       return cmdSetup(rest);
     case "pull":

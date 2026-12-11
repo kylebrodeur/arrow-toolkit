@@ -18,7 +18,8 @@
   "exports": {
     "./manifest": "./src/manifest.mjs",
     "./registry": "./src/registry.mjs",
-    "./libs": "./src/libs.mjs"
+    "./libs": "./src/libs.mjs",
+    "./config": "./src/config.mjs"
   },
   "files": [
     "bin/",

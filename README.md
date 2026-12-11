@@ -13,6 +13,7 @@ npm install -g arrow-toolkit
 ```sh
 arrow catalog                  what the family is
 arrow doctor                   which repos are present and what they declare
+arrow config                   what the project's config says it takes
 arrow pull <repo> --tag <t>    vendor a tag-pinned copy into a project
 arrow vendor check             refuse a drifted vendor tree
 arrow libs sync                vendor the shared library into every repo
@@ -51,9 +52,41 @@ copies and never reaches back to a path on the author's machine.
 ```
 <project>/
   .arrow/project.json         which repos the project uses, at which tags
+  .arrow/kit.toml             the project's config: what it uses and how
   vendor/arrow-guard/         code, read-only, pinned to a tag
   overlays/arrow-guard/       the project's decisions
 ```
+
+## The project's config
+
+One TOML file at `.arrow/kit.toml`, and it decides everything: which
+family repos the project takes, which paths the scanner walks, which CSS
+prefix it uses, which story variants it wants, and which CI commands are
+the real ones.
+
+```toml
+owner = "your-github-handle"
+repo = "your-repo-name"
+repos = ["arrow-guard", "arrow-components"]
+scan_paths = ["src", "stories"]
+css_prefix = "app"
+ci = [
+    "pnpm typecheck",
+    "pnpm check:guard",
+    "pnpm test",
+]
+```
+
+**The keys are FLAT.** A key under a section is a key the loader never
+sees, so a config with a table in it is refused rather than silently
+half-read.
+
+**The config decides, and the family never changes because of it.** A
+project that wants a different guard rule writes it in its own overlay.
+The public repos do not grow a knob for one project.
+
+`arrow config` reads it and says what it says, and names the repos the
+config claims that the project has not vendored.
 
 ## Mounting a family repo's own commands
 

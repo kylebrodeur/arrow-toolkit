@@ -10,6 +10,7 @@ whole family.
 | `bin/arrow.mjs` | The command. The family commands, the vendor flow, the drift check. |
 | `src/registry.mjs` | The family list. The ONE place that names the repos. |
 | `src/manifest.mjs` | The manifest reader and the TOML reader. |
+| `src/config.mjs` | The project's config reader. The keys are flat, and a section is refused. |
 | `src/libs.mjs` | The shared-library seam. Vendors the modules and parity-checks the copies. |
 | `libs/` | The vendored shared-library copy. Managed by `arrow libs sync`; never edited. |
 | `test/` | The tests. |
@@ -39,6 +40,13 @@ whole family.
 6. **The TOML reader is small on purpose.** The manifests are flat. A
    reader that silently accepts malformed input is worse than one that
    refuses it.
+7. **The config's keys are flat.** A key under a section is a key the
+   loader never sees, so a config with a table in it is refused. A
+   config that is silently half-read is a config that looks like it
+   works.
+8. **The config decides, and the family never changes because of it.** A
+   project that wants a different rule writes it in its own overlay. The
+   control plane does not grow a knob for one project.
 
 ## The checks
 
