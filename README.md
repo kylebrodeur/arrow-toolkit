@@ -30,6 +30,8 @@ arrow <repo> <command...>      run one of the family's own commands
 | `arrow-skills` | The conventions: the rulebook, the API reference, the practices. |
 | `arrow-components` | The copy-ready pieces: the component contract, the host helpers, the stories. |
 | `arrow-tooling` | The design IR, the adapters, and the generators. |
+| `arrow-router` | The routing and the navigation lifecycle. |
+| `arrow-sandbox` | The story lab, the viewer, and the confined preview. |
 
 ## The boundary
 

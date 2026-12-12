@@ -190,11 +190,21 @@ describe("the registry", () => {
   });
 
   it("orders the family the way the commands appear", () => {
-    assert.deepEqual(FAMILY_NAMES, ["arrow-guard", "arrow-skills", "arrow-components", "arrow-tooling", "shopfront-ui"]);
+    assert.deepEqual(FAMILY_NAMES, [
+      "arrow-guard",
+      "arrow-skills",
+      "arrow-components",
+      "arrow-tooling",
+      "arrow-router",
+      "arrow-sandbox",
+      "shopfront-ui",
+    ]);
   });
 
   it("finds a member by name", () => {
     assert.equal(familyMember("arrow-guard").name, "arrow-guard");
+    assert.equal(familyMember("arrow-router").name, "arrow-router");
+    assert.equal(familyMember("arrow-sandbox").name, "arrow-sandbox");
   });
 
   it("returns null for a name that is not in the family", () => {
@@ -207,6 +217,7 @@ describe("the registry", () => {
     for (const repo of FAMILY) {
       assert.ok(repo.summary.length > 0, `${repo.name} has no summary`);
       assert.ok(repo.repository.startsWith("https://github.com/"), `${repo.name} has no repository`);
+      assert.equal(repo.kind, "source", `${repo.name} is not a source repo`);
     }
   });
 });

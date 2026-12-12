@@ -302,6 +302,35 @@ describe("arrow vendor check against the tag", () => {
   });
 });
 
+describe("the routing and sandbox entries", () => {
+  after(() => {
+    for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("accepts a config that names them and says what is not vendored", () => {
+    const { root } = vendoredProject("arrow-router", { tag: "v1.0.0" });
+    mkdirSync(join(root, ".arrow"), { recursive: true });
+    writeFileSync(
+      join(root, ".arrow", "kit.toml"),
+      'repos = ["arrow-router", "arrow-sandbox"]\n',
+      "utf8",
+    );
+    const result = arrow(root, ["config"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /repos:\s+arrow-router, arrow-sandbox/);
+    assert.match(result.stdout, /named but NOT vendored: arrow-sandbox/);
+  });
+
+  for (const name of ["arrow-router", "arrow-sandbox"]) {
+    it(`verifies a vendored ${name} copy against its recorded tag`, () => {
+      const { root } = vendoredProject(name, { tag: "v1.0.0" });
+      const result = arrow(root, ["vendor", "check"]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /clean/);
+    });
+  }
+});
+
 describe("arrow vendor check for an ordinary tracked tree", () => {
   // The upstream is a local bare repo and the provenance points at it,
   // so the check's fetch path runs here with no network anywhere.

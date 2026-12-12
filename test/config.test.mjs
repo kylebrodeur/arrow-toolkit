@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readConfig, ConfigError, CONFIG_KEYS } from "../src/config.mjs";
+import { FAMILY_NAMES } from "../src/registry.mjs";
 
 /** A project root with a config, in a temp directory. */
 function project(configText) {
@@ -23,6 +24,11 @@ describe("the project config", () => {
   it("reads the repos the project takes", () => {
     const config = readConfig(project('repos = ["arrow-guard", "arrow-skills"]\n'));
     assert.deepEqual(config.repos, ["arrow-guard", "arrow-skills"]);
+  });
+
+  it("accepts the routing and sandbox repos against the family", () => {
+    const config = readConfig(project('repos = ["arrow-router", "arrow-sandbox"]\n'), FAMILY_NAMES);
+    assert.deepEqual(config.repos, ["arrow-router", "arrow-sandbox"]);
   });
 
   it("reads a list written one item per line", () => {

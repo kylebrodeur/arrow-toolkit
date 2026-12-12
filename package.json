@@ -1,6 +1,6 @@
 {
   "name": "arrow-toolkit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": false,
   "type": "module",
   "description": "The Arrow.js control plane: one command that knows the Arrow family. It vendors the family into a project at pinned tags, refuses a drifted vendor tree, and runs a family's own commands.",

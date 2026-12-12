@@ -13,6 +13,8 @@
  * | `arrow-skills` | The conventions. |
  * | `arrow-components` | The copy-ready pieces. |
  * | `arrow-tooling` | The generators and the design IR. |
+ * | `arrow-router` | The routing and the navigation lifecycle. |
+ * | `arrow-sandbox` | The story lab, the viewer, and the confined preview. |
  * | `shopfront-ui` | The generic Shopfront browser views and commerce UI. |
  *
  * Framework-free Shopfront packages (`shopfront-libs` and `shopfront-ops`)
@@ -46,6 +48,18 @@ export const FAMILY = Object.freeze([
     name: "arrow-tooling",
     summary: "The design IR, the adapters, and the generators.",
     repository: "https://github.com/kylebrodeur/arrow-tooling",
+    kind: "source",
+  },
+  {
+    name: "arrow-router",
+    summary: "Navigo-backed typed routing, link interception, and transition ownership.",
+    repository: "https://github.com/kylebrodeur/arrow-router",
+    kind: "source",
+  },
+  {
+    name: "arrow-sandbox",
+    summary: "Story discovery, lab routes, shell/canvas lifecycle, and confined preview.",
+    repository: "https://github.com/kylebrodeur/arrow-sandbox",
     kind: "source",
   },
   {
