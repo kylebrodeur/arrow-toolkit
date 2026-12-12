@@ -76,6 +76,13 @@ describe("the TOML reader", () => {
     const data = parseToml('ci = [\n    "pnpm test",\n]\n');
     assert.deepEqual(data.ci, ["pnpm test"]);
   });
+
+  it("keeps the flat contract: a config's keys stay top-level values", () => {
+    const data = parseToml('scan_paths = ["src", "stories"]\nrepo = "kb-linktree"\n');
+    assert.deepEqual(data.scan_paths, ["src", "stories"]);
+    assert.equal(data.repo, "kb-linktree");
+    assert.equal(typeof data.scan_paths, "object"); // a list, not a table
+  });
 });
 
 describe("the manifest reader", () => {

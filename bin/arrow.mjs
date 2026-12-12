@@ -130,6 +130,54 @@ function writeProject(root, project) {
   writeFileSync(join(root, PROJECT_RECORD), `${JSON.stringify(project, null, 2)}\n`, "utf8");
 }
 
+/**
+ * The paths the project's config says to scan, or null when it names
+ * none. A guard run with no explicit paths walks these; a path named on
+ * the command line is the user's and overrides the config.
+ */
+function configScanPaths(root) {
+  if (!existsSync(join(root, PROJECT_CONFIG))) return null;
+  let config;
+  try {
+    config = readConfig(root, FAMILY_NAMES);
+  } catch (error) {
+    if (error instanceof ConfigError) fail(error.message);
+    throw error;
+  }
+  const scans = config?.scan_paths ?? [];
+  return scans.length > 0 ? scans : null;
+}
+
+/**
+ * A manifest token that names one of the repo's own files, made
+ * absolute against the vendored copy.
+ *
+ * A command runs from the PROJECT ROOT, so a bare relative token would
+ * look for the repo's script in the consumer's tree. A token the
+ * vendored copy does not have (an interpreter like "node") is left
+ * alone and found on the PATH.
+ */
+function vendorToken(vendorPath, token) {
+  const inVendor = resolve(vendorPath, token);
+  return existsSync(inVendor) ? inVendor : token;
+}
+
+/**
+ * Run a vendored command with the consumer's stdio, and exit as it
+ * exits. A non-zero exit is the command's verdict, not a crash, so the
+ * control plane passes the status on instead of printing a stack.
+ */
+function runChild(program, argv, cwd) {
+  try {
+    execFileSync(program, argv, { cwd, stdio: "inherit" });
+  } catch (error) {
+    const status = error.status ?? error.exitCode;
+    if (typeof status === "number") process.exit(status);
+    throw error;
+  }
+  process.exit(0);
+}
+
 // -- the commands ------------------------------------------------------------
 
 function cmdCatalog() {
@@ -269,11 +317,42 @@ function cmdVendorCheck() {
       findings.push(`${name}: no provenance file, so the vendored copy cannot be verified`);
       continue;
     }
-    const provenance = JSON.parse(readFileSync(provenancePath, "utf8"));
-    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: path, encoding: "utf8" }).trim();
-    if (head !== provenance.commit) {
+    let provenance;
+    try {
+      provenance = JSON.parse(readFileSync(provenancePath, "utf8"));
+    } catch {
+      findings.push(`${name}: the provenance file is not readable JSON, so the vendored copy cannot be verified`);
+      continue;
+    }
+    const { tag, commit } = provenance ?? {};
+    if (typeof tag !== "string" || tag.length === 0 || typeof commit !== "string" || commit.length === 0) {
+      findings.push(`${name}: the provenance file is malformed, and it needs a tag and a commit`);
+      continue;
+    }
+
+    // A tag is a name a maintainer can move; the commit it points at is
+    // the immutable thing the pin means. Resolve it the way `^{commit}`
+    // spells it and refuse a tag that resolves to nothing.
+    let tagged;
+    try {
+      tagged = execFileSync("git", ["rev-parse", `${tag}^{commit}`], {
+        cwd: path,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+    } catch {
+      findings.push(`${name}: the tag "${tag}" does not resolve to a commit in the vendored copy, so the pin cannot be verified`);
+      continue;
+    }
+    if (tagged !== commit) {
       findings.push(
-        `${name}: the vendored copy is at ${head.slice(0, 12)} but the record says ${String(provenance.commit).slice(0, 12)}`,
+        `${name}: the tag ${tag} resolves to ${tagged.slice(0, 12)} but the record says ${commit.slice(0, 12)}`,
+      );
+    }
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: path, encoding: "utf8" }).trim();
+    if (head !== tagged) {
+      findings.push(
+        `${name}: the vendored copy is at ${head.slice(0, 12)} but the tag ${tag} resolves to ${tagged.slice(0, 12)}`,
       );
     }
     // The provenance file is MANAGED: the control plane writes it, so it
@@ -378,11 +457,23 @@ function cmdRun(repo, rest) {
   const manifest = parseManifest(manifestPath, readFileSync(manifestPath, "utf8"));
   const argv = rest.length > 0 ? rest : null;
 
+  // A command runs from the PROJECT ROOT, not the vendored copy: the
+  // paths a user names are the project's paths, and a command that
+  // resolves them against its own directory scans the wrong tree and
+  // reports "0 files" about a full one. The manifest's own tokens still
+  // live in the vendored copy, so they resolve there first.
   if (manifest.delegate) {
-    const spec = argv ? { ...manifest.delegate, argv: [...manifest.delegate.argv, ...argv] } : manifest.delegate;
-    const [program, ...argsForProgram] = spec.argv;
-    const result = execFileSync(program, argsForProgram, { cwd: path, stdio: "inherit" });
-    process.exit(result ?? 0);
+    const tail = argv ? [...argv] : [];
+    // `arrow <repo> guard` with no paths walks what the config scans.
+    if (tail.length === 1 && tail[0] === "guard") {
+      const scans = configScanPaths(root);
+      if (scans) tail.push(...scans);
+    }
+    const [program, ...argsForProgram] = manifest.delegate.argv.map((token) =>
+      vendorToken(path, token),
+    );
+    runChild(program, [...argsForProgram, ...tail], root);
+    return;
   }
 
   const name = argv?.[0];
@@ -404,23 +495,29 @@ function cmdRun(repo, rest) {
     fail(`command "${command.name}" has kind "${command.kind}", which the control plane cannot run`);
   }
 
-  const extra = argv.slice(1);
+  let extra = argv.slice(1);
+
+  // The guard is the family's scanner, and the paths it walks are the
+  // project's. With none named on the command line it walks what the
+  // config scans; an explicit path is the user's and overrides the config.
+  if (command.name === "guard" && extra.length === 0) {
+    const scans = configScanPaths(root);
+    if (scans) extra = scans;
+  }
+
+  const tokens = command.argv.map((token) => vendorToken(path, token));
 
   // A shell command is one string, run by the shell. A node or python
   // command is a script and its arguments, run by that interpreter.
   if (command.kind === "shell") {
-    const [script, ...scriptArgs] = command.argv;
+    const [script, ...scriptArgs] = tokens;
     const line = extra.length > 0 ? `${script} ${extra.join(" ")}` : script;
-    const result = execFileSync(runner, ["-c", line, ...scriptArgs], { cwd: path, stdio: "inherit" });
-    process.exit(result ?? 0);
+    runChild(runner, ["-c", line, ...scriptArgs], root);
+    return;
   }
 
-  const [script, ...argsForProgram] = command.argv;
-  const result = execFileSync(runner, [script, ...argsForProgram, ...extra], {
-    cwd: path,
-    stdio: "inherit",
-  });
-  process.exit(result ?? 0);
+  const [script, ...argsForProgram] = tokens;
+  runChild(runner, [script, ...argsForProgram, ...extra], root);
 }
 
 function cmdConfig() {
