@@ -1,7 +1,7 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -74,6 +74,75 @@ function vendoredProject(name, { tag = "v1.0.0", provenance, script } = {}) {
     "utf8",
   );
   return { root, path, commit };
+}
+
+/** Write a set of files — path -> body — creating parent directories. */
+function writeTree(dir, tree) {
+  for (const [rel, body] of Object.entries(tree)) {
+    const full = join(dir, rel);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, body, "utf8");
+  }
+}
+
+/**
+ * A bare upstream repo standing in for the family repository, fed by a
+ * work repo that can move the tag afterwards, the way a maintainer
+ * force-moving a release would. The tag is annotated by default; a
+ * lightweight one is just `git tag <tag>`.
+ */
+function upstreamFixture(tree, { tag = "v1.0.0", annotated = true } = {}) {
+  const work = tempDir("arrow-upstream-");
+  const bare = tempDir("arrow-upstream-bare-");
+  const repository = join(bare, "upstream.git");
+  const git = (...argv) => execFileSync("git", argv, { cwd: work, encoding: "utf8" });
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "test@example.com");
+  git("config", "user.name", "Test");
+  git("config", "commit.gpgsign", "false");
+  writeTree(work, tree);
+  git("add", "-A");
+  git("commit", "-q", "-m", "the upstream content");
+  if (annotated) git("tag", "-a", tag, "-m", tag);
+  else git("tag", tag);
+  execFileSync("git", ["clone", "--bare", "-q", work, repository], { encoding: "utf8" });
+  return {
+    repository,
+    commit: git("rev-parse", "HEAD").trim(),
+    /** Add upstream content and move the tag onto the new commit. */
+    moveTag(extra) {
+      writeTree(work, extra);
+      git("add", "-A");
+      git("commit", "-q", "-m", "a later release");
+      if (annotated) git("tag", "-fa", tag, "-m", tag);
+      else git("tag", "-f", tag);
+      execFileSync("git", ["push", "-q", repository, `+refs/tags/${tag}:refs/tags/${tag}`], {
+        cwd: work,
+        encoding: "utf8",
+      });
+    },
+  };
+}
+
+/**
+ * A project whose vendored copy is an ORDINARY tracked tree: plain
+ * files at vendor/<name> and no nested .git, the way the consumer repo
+ * carries them. The provenance points at the fixture upstream.
+ */
+function ordinaryProject(name, tree, { tag = "v1.0.0", commit, repository, provenance } = {}) {
+  const root = tempDir("arrow-control-");
+  const path = join(root, "vendor", name);
+  writeTree(path, tree);
+  writeFileSync(
+    join(path, ".arrow-vendor.json"),
+    provenance === undefined
+      ? `${JSON.stringify({ repo: name, tag, commit, repository }, null, 2)}\n`
+      : typeof provenance === "string"
+        ? provenance
+        : `${JSON.stringify(provenance, null, 2)}\n`,
+    "utf8",
+  );
+  return { root, path };
 }
 
 describe("the guard through the control plane", () => {
@@ -226,6 +295,112 @@ describe("arrow vendor check against the tag", () => {
     const { root } = vendoredProject("arrow-guard", {
       tag: "v1.0.0",
       provenance: { repo: "arrow-guard", tag: "v1.0.0" },
+    });
+    const result = arrow(root, ["vendor", "check"]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /malformed/);
+  });
+});
+
+describe("arrow vendor check for an ordinary tracked tree", () => {
+  // The upstream is a local bare repo and the provenance points at it,
+  // so the check's fetch path runs here with no network anywhere.
+  const tree = {
+    "file.txt": "content for v1.0.0\n",
+    "src/nested.mjs": "export const nested = true;\n",
+  };
+
+  after(() => {
+    for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("is clean when the copy matches the upstream tree at an annotated tag", () => {
+    const upstream = upstreamFixture(tree, { tag: "v1.0.0", annotated: true });
+    const { root, path } = ordinaryProject("arrow-guard", tree, {
+      tag: "v1.0.0",
+      commit: upstream.commit,
+      repository: upstream.repository,
+    });
+    assert.ok(!existsSync(join(path, ".git")), "the fixture is an ordinary tree, not a nested clone");
+    const result = arrow(root, ["vendor", "check"]);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /clean/);
+  });
+
+  it("is clean against a lightweight tag as well", () => {
+    const upstream = upstreamFixture(tree, { tag: "v1.0.0", annotated: false });
+    const { root } = ordinaryProject("arrow-guard", tree, {
+      tag: "v1.0.0",
+      commit: upstream.commit,
+      repository: upstream.repository,
+    });
+    const result = arrow(root, ["vendor", "check"]);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /clean/);
+  });
+
+  it("refuses a copy whose file content changed", () => {
+    const upstream = upstreamFixture(tree);
+    const { root, path } = ordinaryProject("arrow-guard", tree, {
+      tag: "v1.0.0",
+      commit: upstream.commit,
+      repository: upstream.repository,
+    });
+    writeFileSync(join(path, "file.txt"), "tampered\n", "utf8");
+    const result = arrow(root, ["vendor", "check"]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /changed file\(s\)/);
+    assert.match(result.stderr, /file\.txt/);
+  });
+
+  it("refuses a copy with an extra file the tag does not have", () => {
+    const upstream = upstreamFixture(tree);
+    const { root, path } = ordinaryProject("arrow-guard", tree, {
+      tag: "v1.0.0",
+      commit: upstream.commit,
+      repository: upstream.repository,
+    });
+    writeFileSync(join(path, "rogue.txt"), "not upstream\n", "utf8");
+    const result = arrow(root, ["vendor", "check"]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /extra file\(s\)/);
+    assert.match(result.stderr, /rogue\.txt/);
+  });
+
+  it("refuses a copy missing a file the tag has", () => {
+    const upstream = upstreamFixture(tree);
+    const { root, path } = ordinaryProject("arrow-guard", tree, {
+      tag: "v1.0.0",
+      commit: upstream.commit,
+      repository: upstream.repository,
+    });
+    rmSync(join(path, "src", "nested.mjs"));
+    const result = arrow(root, ["vendor", "check"]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /missing file\(s\)/);
+    assert.match(result.stderr, /src\/nested\.mjs/);
+  });
+
+  it("refuses when the tag has moved to another commit", () => {
+    const upstream = upstreamFixture(tree);
+    const { root } = ordinaryProject("arrow-guard", tree, {
+      tag: "v1.0.0",
+      commit: upstream.commit,
+      repository: upstream.repository,
+    });
+    upstream.moveTag({ "third.txt": "a third commit\n" });
+    const result = arrow(root, ["vendor", "check"]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /the tag v1\.0\.0 resolves to/);
+    assert.match(result.stderr, /but the record says/);
+  });
+
+  it("refuses a provenance file that is malformed", () => {
+    const upstream = upstreamFixture(tree);
+    // Well-formed JSON, but the record does not say which repository it
+    // came from, so there is nothing to verify the copy against.
+    const { root } = ordinaryProject("arrow-guard", tree, {
+      provenance: { repo: "arrow-guard", tag: "v1.0.0", commit: upstream.commit },
     });
     const result = arrow(root, ["vendor", "check"]);
     assert.equal(result.status, 1);

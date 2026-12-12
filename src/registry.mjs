@@ -13,6 +13,10 @@
  * | `arrow-skills` | The conventions. |
  * | `arrow-components` | The copy-ready pieces. |
  * | `arrow-tooling` | The generators and the design IR. |
+ * | `shopfront-ui` | The generic Shopfront browser views and commerce UI. |
+ *
+ * Framework-free Shopfront packages (`shopfront-libs` and `shopfront-ops`)
+ * are not Arrow family members and are not listed here.
  *
  * The order is the family's order, and it is the order the commands
  * appear in.
@@ -42,6 +46,12 @@ export const FAMILY = Object.freeze([
     name: "arrow-tooling",
     summary: "The design IR, the adapters, and the generators.",
     repository: "https://github.com/kylebrodeur/arrow-tooling",
+    kind: "source",
+  },
+  {
+    name: "shopfront-ui",
+    summary: "The Shopfront product's generic Arrow browser views and commerce UI.",
+    repository: "https://github.com/kylebrodeur/shopfront-ui",
     kind: "source",
   },
 ]);

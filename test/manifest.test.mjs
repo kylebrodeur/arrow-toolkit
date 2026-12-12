@@ -190,7 +190,7 @@ describe("the registry", () => {
   });
 
   it("orders the family the way the commands appear", () => {
-    assert.deepEqual(FAMILY_NAMES, ["arrow-guard", "arrow-skills", "arrow-components", "arrow-tooling"]);
+    assert.deepEqual(FAMILY_NAMES, ["arrow-guard", "arrow-skills", "arrow-components", "arrow-tooling", "shopfront-ui"]);
   });
 
   it("finds a member by name", () => {
@@ -199,6 +199,8 @@ describe("the registry", () => {
 
   it("returns null for a name that is not in the family", () => {
     assert.equal(familyMember("nope"), null);
+    assert.equal(familyMember("shopfront-ops"), null);
+    assert.equal(familyMember("shopfront-libs"), null);
   });
 
   it("gives every member a summary and a repository", () => {
