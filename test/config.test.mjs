@@ -26,9 +26,9 @@ describe("the project config", () => {
     assert.deepEqual(config.repos, ["arrow-guard", "arrow-skills"]);
   });
 
-  it("accepts the routing and sandbox repos against the family", () => {
-    const config = readConfig(project('repos = ["arrow-router", "arrow-sandbox"]\n'), FAMILY_NAMES);
-    assert.deepEqual(config.repos, ["arrow-router", "arrow-sandbox"]);
+  it("accepts the routing and StoryViewer repos against the family", () => {
+    const config = readConfig(project('repos = ["arrow-router", "arrow-storyviewer"]\n'), FAMILY_NAMES);
+    assert.deepEqual(config.repos, ["arrow-router", "arrow-storyviewer"]);
   });
 
   it("reads a list written one item per line", () => {

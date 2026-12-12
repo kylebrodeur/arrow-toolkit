@@ -14,7 +14,7 @@
  * | `arrow-components` | The copy-ready pieces. |
  * | `arrow-tooling` | The generators and the design IR. |
  * | `arrow-router` | The routing and the navigation lifecycle. |
- * | `arrow-sandbox` | The story lab, the viewer, and the confined preview. |
+ * | `arrow-storyviewer` | Story discovery, routes, canvas, chrome, and lifecycle. |
  * | `shopfront-ui` | The generic Shopfront browser views and commerce UI. |
  *
  * Framework-free Shopfront packages (`shopfront-libs` and `shopfront-ops`)
@@ -57,9 +57,9 @@ export const FAMILY = Object.freeze([
     kind: "source",
   },
   {
-    name: "arrow-sandbox",
-    summary: "Story discovery, lab routes, shell/canvas lifecycle, and confined preview.",
-    repository: "https://github.com/kylebrodeur/arrow-sandbox",
+    name: "arrow-storyviewer",
+    summary: "Story discovery, canonical routes, responsive canvas, consumer chrome, and lifecycle.",
+    repository: "https://github.com/kylebrodeur/arrow-storyviewer",
     kind: "source",
   },
   {

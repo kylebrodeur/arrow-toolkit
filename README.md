@@ -31,7 +31,7 @@ arrow <repo> <command...>      run one of the family's own commands
 | `arrow-components` | The copy-ready pieces: the component contract, the host helpers, the stories. |
 | `arrow-tooling` | The design IR, the adapters, and the generators. |
 | `arrow-router` | The routing and the navigation lifecycle. |
-| `arrow-sandbox` | The story lab, the viewer, and the confined preview. |
+| `arrow-storyviewer` | Story discovery, canonical routes, responsive canvas, consumer chrome, and lifecycle. |
 
 ## The boundary
 

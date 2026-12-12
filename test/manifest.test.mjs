@@ -196,7 +196,7 @@ describe("the registry", () => {
       "arrow-components",
       "arrow-tooling",
       "arrow-router",
-      "arrow-sandbox",
+      "arrow-storyviewer",
       "shopfront-ui",
     ]);
   });
@@ -204,7 +204,7 @@ describe("the registry", () => {
   it("finds a member by name", () => {
     assert.equal(familyMember("arrow-guard").name, "arrow-guard");
     assert.equal(familyMember("arrow-router").name, "arrow-router");
-    assert.equal(familyMember("arrow-sandbox").name, "arrow-sandbox");
+    assert.equal(familyMember("arrow-storyviewer").name, "arrow-storyviewer");
   });
 
   it("returns null for a name that is not in the family", () => {
